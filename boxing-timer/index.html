@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111">
+<title>Боксёрский таймер</title>
+<style>
+  :root {
+    --bg: #111; --card: #1c1c1e; --line: #2c2c2e; --text: #f2f2f2; --muted: #9a9a9e;
+    --work: #e0302b; --rest: #2bb24c; --prep: #e3a51a; --accent: #e0302b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px 16px 120px; }
+  h1 { font-size: 22px; margin: 4px 0 16px; letter-spacing: .5px; }
+  h2 { font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin: 24px 0 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row + .row { margin-top: 8px; }
+  label { font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  input, select, textarea { background: #000; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px; font: inherit; }
+  input[type=number] { width: 64px; }
+  textarea { width: 100%; min-height: 120px; }
+  input[type=text] { width: 100%; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 10px 14px; background: #2c2c2e; color: var(--text); cursor: pointer; }
+  button:active { transform: scale(.97); }
+  .icon { padding: 8px 11px; }
+  .primary { background: var(--accent); font-weight: 700; }
+  .grow { flex: 1; }
+  .block-head { display: flex; align-items: center; gap: 8px; }
+  .badge { font-weight: 700; padding: 4px 10px; border-radius: 999px; font-size: 13px; }
+  .badge.bag { background: #4a1714; } .badge.pairs { background: #13304a; } .badge.func { background: #3a2f0c; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .add { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: rgba(17,17,17,.95); border-top: 1px solid var(--line); }
+  .bar .inner { max-width: 640px; margin: 0 auto; display: flex; gap: 10px; align-items: center; }
+  .bar .primary { flex: 1; padding: 16px; font-size: 18px; }
+  .time-inputs { display: flex; align-items: center; gap: 4px; }
+  .time-inputs input { width: 52px; }
+
+  /* Run screen */
+  #run { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; background: var(--bg); transition: background .3s; }
+  #run.on { display: flex; }
+  #run.work { background: #3a0c0a; } #run.rest { background: #0b2a13; } #run.prep { background: #33260a; }
+  #phase { font-size: 28px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; }
+  #run.work #phase { color: #ff5a55; } #run.rest #phase { color: #4fe06f; } #run.prep #phase { color: #ffc23d; }
+  #clock { font-size: min(34vw, 260px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; margin: 8px 0; }
+  #meta { font-size: 18px; color: #ddd; }
+  #task { font-size: 24px; font-weight: 700; min-height: 1.4em; margin-top: 14px; max-width: 90vw; }
+  #next { font-size: 14px; color: var(--muted); margin-top: 6px; min-height: 1.2em; }
+  #progress { width: min(90vw, 520px); height: 6px; background: rgba(255,255,255,.12); border-radius: 3px; margin-top: 18px; overflow: hidden; }
+  #progress > div { height: 100%; background: #fff; width: 0; }
+  .controls { display: flex; gap: 12px; margin-top: 28px; }
+  .controls button { padding: 16px 22px; font-size: 18px; background: rgba(255,255,255,.12); }
+  #run.flash { animation: flash .5s 2; }
+  @keyframes flash { 50% { filter: brightness(2.2); } }
+</style>
+</head>
+<body>
+<main id="setup">
+  <h1>🥊 Боксёрский таймер</h1>
+
+  <h2>Моя тренировка</h2>
+  <div id="blocks"></div>
+  <div class="add">
+    <button data-add="bag">+ Груша</button>
+    <button data-add="pairs">+ Пары</button>
+    <button data-add="func">+ Функционалка</button>
+  </div>
+  <p class="muted" id="total"></p>
+
+  <h2>Общее</h2>
+  <div class="card">
+    <div class="row">
+      <label>Подготовка, сек<input type="number" id="prep" min="0" max="120"></label>
+      <label>Громкость голоса<input type="range" id="volume" min="0" max="1" step="0.1"></label>
+      <label>Голос<select id="voiceOn"><option value="1">Вкл</option><option value="0">Выкл</option></select></label>
+    </div>
+    <details>
+      <summary>Фразы (можешь написать что угодно)</summary>
+      <div class="row"><label class="grow">Перед стартом<input type="text" data-phrase="prep"></label></div>
+      <div class="row"><label class="grow">Начало раунда<input type="text" data-phrase="start"></label></div>
+      <div class="row"><label class="grow">За 10 сек до конца раунда (низкий голос)<input type="text" data-phrase="ten"></label></div>
+      <div class="row"><label class="grow">Конец раунда<input type="text" data-phrase="end"></label></div>
+      <div class="row"><label class="grow">За 10 сек до конца отдыха<input type="text" data-phrase="restTen"></label></div>
+      <div class="row"><label class="grow">Конец тренировки<input type="text" data-phrase="finish"></label></div>
+      <div class="row"><button id="testTen">▶ Проверить «10 секунд»</button><button id="resetPhrases">Сбросить фразы</button></div>
+    </details>
+  </div>
+</main>
+
+<div class="bar"><div class="inner">
+  <button class="primary" id="startBtn">СТАРТ</button>
+</div></div>
+
+<section id="run" aria-live="polite">
+  <div id="phase"></div>
+  <div id="clock">0:00</div>
+  <div id="meta"></div>
+  <div id="task"></div>
+  <div id="next"></div>
+  <div id="progress"><div></div></div>
+  <div class="controls">
+    <button id="pauseBtn">⏸ Пауза</button>
+    <button id="skipBtn">⏭</button>
+    <button id="stopBtn">⏹ Стоп</button>
+  </div>
+</section>
+
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  const C = window.BoxingCore;
+  const STORE = 'boxing-timer-v1';
+  const $ = (s) => document.querySelector(s);
+
+  // ---------- state ----------
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE));
+      if (s && Array.isArray(s.blocks)) {
+        s.phrases = Object.assign({}, C.DEFAULT_PHRASES, s.phrases);
+        return s;
+      }
+    } catch (e) { /* fall through to defaults */ }
+    return {
+      blocks: [C.defaultBlock('bag'), C.defaultBlock('pairs'), C.defaultBlock('func')],
+      prep: 10, volume: 1, voiceOn: true,
+      phrases: Object.assign({}, C.DEFAULT_PHRASES)
+    };
+  }
+  const state = load();
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* storage unavailable: settings live for this visit only */ } };
+
+  // ---------- setup UI ----------
+  function timeInputs(key, value) {
+    return '<span class="time-inputs">' +
+      '<input type="number" min="0" max="59" data-k="' + key + '" data-part="m" value="' + Math.floor(value / 60) + '">:' +
+      '<input type="number" min="0" max="59" data-k="' + key + '" data-part="s" value="' + (value % 60) + '">' +
+      '</span>';
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function renderBlocks() {
+    const host = $('#blocks');
+    host.innerHTML = '';
+    state.blocks.forEach((b, i) => {
+      const m = C.MODES[b.mode];
+      const el = document.createElement('div');
+      el.className = 'card';
+      el.dataset.i = i;
+      el.innerHTML =
+        '<div class="block-head">' +
+          '<span class="badge ' + b.mode + '">' + (i + 1) + '. ' + m.label + '</span>' +
+          '<span class="grow"></span>' +
+          '<button class="icon" data-act="up" title="Выше">▲</button>' +
+          '<button class="icon" data-act="down" title="Ниже">▼</button>' +
+          '<button class="icon" data-act="del" title="Удалить">✕</button>' +
+        '</div>' +
+        '<div class="row">' +
+          '<label>Раунды<input type="number" min="1" max="99" data-k="rounds" value="' + b.rounds + '"></label>' +
+          '<label>Работа (м:с)' + timeInputs('work', b.work) + '</label>' +
+          '<label>Отдых (м:с)' + timeInputs('rest', b.rest) + '</label>' +
+          (b.mode === 'bag' ? '<label>Подсказка каждые, сек (0 = выкл)<input type="number" min="0" max="60" data-k="callEvery" value="' + b.callEvery + '"></label>' : '') +
+        '</div>' +
+        '<details><summary>' + (b.mode === 'bag' ? 'Комбинации, которые я буду выкрикивать' : b.mode === 'pairs' ? 'Задания на раунды' : 'Упражнения на раунды') +
+          ' (по одной в строке)</summary><textarea data-k="calls">' + esc(b.calls.join('\n')) + '</textarea></details>';
+      host.appendChild(el);
+    });
+    updateTotal();
+  }
+
+  function updateTotal() {
+    const segs = C.buildTimeline(state.blocks, state.prep);
+    const rounds = segs.filter((s) => s.type === 'work').length;
+    $('#total').textContent = rounds
+      ? 'Всего: ' + rounds + ' раундов, ' + C.formatTime(C.totalSeconds(segs)) + ' (с отдыхом и подготовкой)'
+      : 'Добавь хотя бы один блок.';
+  }
+
+  $('#blocks').addEventListener('input', (e) => {
+    const card = e.target.closest('.card');
+    if (!card) return;
+    const b = state.blocks[+card.dataset.i];
+    const k = e.target.dataset.k;
+    if (!k) return;
+    if (k === 'calls') b.calls = e.target.value.split('\n');
+    else if (k === 'work' || k === 'rest') {
+      const mm = card.querySelector('[data-k="' + k + '"][data-part="m"]').value;
+      const ss = card.querySelector('[data-k="' + k + '"][data-part="s"]').value;
+      b[k] = Math.max(0, (parseInt(mm, 10) || 0) * 60 + (parseInt(ss, 10) || 0));
+    } else b[k] = Math.max(0, parseInt(e.target.value, 10) || 0);
+    save(); updateTotal();
+  });
+
+  $('#blocks').addEventListener('click', (e) => {
+    const act = e.target.dataset.act;
+    if (!act) return;
+    const i = +e.target.closest('.card').dataset.i;
+    const bl = state.blocks;
+    if (act === 'del') bl.splice(i, 1);
+    if (act === 'up' && i > 0) [bl[i - 1], bl[i]] = [bl[i], bl[i - 1]];
+    if (act === 'down' && i < bl.length - 1) [bl[i + 1], bl[i]] = [bl[i], bl[i + 1]];
+    save(); renderBlocks();
+  });
+
+  document.querySelectorAll('[data-add]').forEach((btn) => btn.addEventListener('click', () => {
+    state.blocks.push(C.defaultBlock(btn.dataset.add));
+    save(); renderBlocks();
+  }));
+
+  function bindGeneral() {
+    $('#prep').value = state.prep;
+    $('#volume').value = state.volume;
+    $('#voiceOn').value = state.voiceOn ? '1' : '0';
+    document.querySelectorAll('[data-phrase]').forEach((inp) => { inp.value = state.phrases[inp.dataset.phrase]; });
+  }
+  $('#prep').addEventListener('input', (e) => { state.prep = Math.max(0, parseInt(e.target.value, 10) || 0); save(); updateTotal(); });
+  $('#volume').addEventListener('input', (e) => { state.volume = +e.target.value; save(); });
+  $('#voiceOn').addEventListener('change', (e) => { state.voiceOn = e.target.value === '1'; save(); });
+  document.querySelectorAll('[data-phrase]').forEach((inp) => inp.addEventListener('input', () => {
+    state.phrases[inp.dataset.phrase] = inp.value; save();
+  }));
+  $('#resetPhrases').addEventListener('click', () => { state.phrases = Object.assign({}, C.DEFAULT_PHRASES); save(); bindGeneral(); });
+  $('#testTen').addEventListener('click', () => { unlockAudio(); Sound.clapper(); setTimeout(() => say(state.phrases.ten, true), 350); });
+
+  // ---------- sound ----------
+  let ctx = null;
+  function unlockAudio() {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    if ('speechSynthesis' in window) {
+      // iOS only allows speech after a user gesture: prime it here.
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      speechSynthesis.speak(u);
+    }
+  }
+  const Sound = {
+    tone(freq, start, dur, vol, type) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type || 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(vol, start + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      o.connect(g).connect(ctx.destination);
+      o.start(start); o.stop(start + dur + 0.05);
+    },
+    bell(times) {
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      for (let i = 0; i < (times || 1); i++) {
+        const t = t0 + i * 0.45;
+        [[830, .5], [1660, .25], [2490, .12], [3320, .06]].forEach(([f, v]) => this.tone(f, t, 2.2, v));
+      }
+    },
+    clapper() {
+      // Two wooden knocks, the classic 10-second warning in a boxing gym.
+      if (!ctx) return;
+      const t0 = ctx.currentTime;
+      [0, 0.18].forEach((d) => {
+        const len = Math.floor(ctx.sampleRate * 0.06);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4);
+        const src = ctx.createBufferSource(); src.buffer = buf;
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 2;
+        const g = ctx.createGain(); g.gain.value = 1.6;
+        src.connect(f).connect(g).connect(ctx.destination);
+        src.start(t0 + d);
+      });
+      // Low boom under the knocks for the dramatic call.
+      this.tone(55, t0, 0.9, 0.8, 'sine');
+    },
+    beep(high) {
+      if (!ctx) return;
+      this.tone(high ? 1320 : 880, ctx.currentTime, 0.25, 0.4, 'square');
+    }
+  };
+
+  // ---------- voice ----------
+  let ruVoice = null;
+  function pickVoice() {
+    if (!('speechSynthesis' in window)) return;
+    const vs = speechSynthesis.getVoices();
+    ruVoice = vs.find((v) => /^ru/i.test(v.lang) && /male|муж|yuri|pavel|dmitry|maxim/i.test(v.name)) ||
+              vs.find((v) => /^ru/i.test(v.lang)) || null;
+  }
+  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+  function say(text, deep, interrupt) {
+    if (!state.voiceOn || !text || !('speechSynthesis' in window)) return;
+    if (interrupt) speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ru-RU';
+    if (ruVoice) u.voice = ruVoice;
+    u.volume = state.volume;
+    u.rate = deep ? 0.72 : 1.05;
+    u.pitch = deep ? 0.1 : 1;
+    speechSynthesis.speak(u);
+  }
+
+  // ---------- runner ----------
+  const MODE_NAMES = { bag: 'груша', pairs: 'работа в парах', func: 'функционалка' };
+  let segs = [], idx = 0, endAt = 0, remPaused = null, lastRem = 0, timer = null, wakeLock = null, bagCallPos = 0;
+
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* not critical */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (timer && document.visibilityState === 'visible') keepAwake(); });
+
+  function start() {
+    segs = C.buildTimeline(state.blocks, state.prep);
+    if (!segs.some((s) => s.type === 'work')) { $('#total').textContent = 'Добавь хотя бы один блок с раундами.'; return; }
+    unlockAudio();
+    keepAwake();
+    $('#run').classList.add('on');
+    idx = 0; bagCallPos = 0;
+    enterSegment();
+    timer = setInterval(tick, 100);
+  }
+
+  function enterSegment() {
+    const s = segs[idx];
+    endAt = performance.now() + s.duration * 1000;
+    lastRem = s.duration;
+    remPaused = null;
+    $('#pauseBtn').textContent = '⏸ Пауза';
+    const run = $('#run');
+    run.className = 'on ' + s.type;
+    const P = state.phrases;
+
+    if (s.type === 'prep') {
+      $('#phase').textContent = 'Подготовка';
+      $('#meta').textContent = '';
+      $('#task').textContent = '';
+      const first = segs.find((x) => x.type === 'work');
+      $('#next').textContent = 'Первый: ' + C.MODES[first.mode].label;
+      say(P.prep, false, true);
+    } else if (s.type === 'work') {
+      $('#phase').textContent = 'Работа';
+      $('#meta').textContent = C.MODES[s.mode].label + ' · раунд ' + s.round + '/' + s.rounds +
+        (s.blockCount > 1 ? ' · блок ' + (s.blockIndex + 1) + '/' + s.blockCount : '');
+      $('#task').textContent = s.task || (s.mode === 'bag' ? 'Работай!' : '');
+      $('#next').textContent = '';
+      Sound.bell(1);
+      say(P.start, false, true);
+      if (s.task) say(s.task);
+    } else {
+      $('#phase').textContent = 'Отдых';
+      $('#meta').textContent = '';
+      $('#task').textContent = '';
+      $('#next').textContent = s.nextBlock ? 'Дальше: ' + C.MODES[s.nextMode].label : '';
+      Sound.bell(2);
+      say(P.end, false, true);
+      if (s.nextBlock) say('Дальше: ' + MODE_NAMES[s.nextMode]);
+    }
+    render(s.duration);
+  }
+
+  function render(rem) {
+    const s = segs[idx];
+    $('#clock').textContent = C.formatTime(rem);
+    $('#progress > div').style.width = (100 * (1 - rem / s.duration)) + '%';
+  }
+
+  function tick() {
+    if (remPaused !== null) return;
+    const s = segs[idx];
+    const rem = Math.max(0, (endAt - performance.now()) / 1000);
+    C.segmentEvents(s, lastRem, rem).forEach(fire);
+    lastRem = rem;
+    render(rem);
+    if (rem <= 0) next();
+  }
+
+  function fire(ev) {
+    const s = segs[idx];
+    const P = state.phrases;
+    if (ev.type === 'call') {
+      const text = s.calls[bagCallPos++ % s.calls.length];
+      $('#task').textContent = text;
+      say(text, false, true);
+    } else if (ev.type === 'ten') {
+      Sound.clapper();
+      const run = $('#run');
+      run.classList.remove('flash'); void run.offsetWidth; run.classList.add('flash');
+      setTimeout(() => say(P.ten, true, true), 300);
+    } else if (ev.type === 'restTen') {
+      say(P.restTen, false, true);
+    } else if (ev.type === 'beep') {
+      Sound.beep(false);
+    }
+  }
+
+  function next() {
+    const s = segs[idx];
+    if (idx >= segs.length - 1) { finish(s); return; }
+    idx++;
+    enterSegment();
+  }
+
+  function finish() {
+    clearInterval(timer); timer = null;
+    Sound.bell(3);
+    say(state.phrases.finish, false, true);
+    $('#run').className = 'on prep';
+    $('#phase').textContent = 'Готово';
+    $('#clock').textContent = '0:00';
+    $('#meta').textContent = '';
+    $('#task').textContent = '💪';
+    $('#next').textContent = 'Нажми «Стоп», чтобы вернуться';
+  }
+
+  function stop() {
+    clearInterval(timer); timer = null;
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+    $('#run').className = '';
+  }
+
+  $('#startBtn').addEventListener('click', start);
+  $('#stopBtn').addEventListener('click', stop);
+  $('#skipBtn').addEventListener('click', () => { if (timer) next(); });
+  $('#pauseBtn').addEventListener('click', () => {
+    if (!timer) return;
+    if (remPaused === null) {
+      remPaused = Math.max(0, (endAt - performance.now()) / 1000);
+      $('#pauseBtn').textContent = '▶ Дальше';
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
+    } else {
+      endAt = performance.now() + remPaused * 1000;
+      remPaused = null;
+      $('#pauseBtn').textContent = '⏸ Пауза';
+    }
+  });
+
+  bindGeneral();
+  renderBlocks();
+})();
+</script>
+</body>
+</html>
